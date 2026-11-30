@@ -48,3 +48,7 @@ example
 .agents/
 skills-lock.json
 
+# user manual temp docs
+docs/manual/images
+docs/manual/manual.html
+
