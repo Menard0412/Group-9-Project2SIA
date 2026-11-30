@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../constants/colors';
@@ -20,10 +20,6 @@ interface MaterialPickerModalProps {
 export function MaterialPickerModal({ visible, files, selectedIds, onClose, onSave }: MaterialPickerModalProps) {
   const insets = useSafeAreaInsets();
   const [selection, setSelection] = useState<string[]>(selectedIds);
-
-  useEffect(() => {
-    if (visible) setSelection(selectedIds);
-  }, [visible, selectedIds]);
 
   const toggle = (id: string) =>
     setSelection((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));

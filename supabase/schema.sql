@@ -9,14 +9,27 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- 10 characters from an unambiguous 31-letter alphabet (~31^10, about 2^50 codes).
+create or replace function public.gen_join_code()
+returns text
+language sql
+volatile
+as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', (floor(random() * 31)::int) + 1, 1), '')
+  from generate_series(1, 10);
+$$;
+
 create table if not exists public.classes (
   id uuid primary key default gen_random_uuid(),
   instructor_id uuid not null references public.profiles (id) on delete cascade,
   title text not null check (char_length(title) between 1 and 120),
   description text not null default '' check (char_length(description) <= 1000),
-  join_code text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 6)),
+  join_code text not null unique default public.gen_join_code(),
   created_at timestamptz not null default now()
 );
+
+-- create table if not exists skips an existing table, so existing projects need the new default set.
+alter table public.classes alter column join_code set default public.gen_join_code();
 
 create table if not exists public.enrollments (
   class_id uuid not null references public.classes (id) on delete cascade,
@@ -24,6 +37,15 @@ create table if not exists public.enrollments (
   joined_at timestamptz not null default now(),
   primary key (class_id, learner_id)
 );
+
+-- Recent join attempts, used to throttle code guessing. Only join_class touches it.
+create table if not exists public.join_attempts (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  attempted_at timestamptz not null default now()
+);
+
+create index if not exists join_attempts_user_idx on public.join_attempts (user_id, attempted_at desc);
+alter table public.join_attempts enable row level security;
 
 create table if not exists public.announcements (
   id uuid primary key default gen_random_uuid(),
@@ -123,6 +145,12 @@ begin
   if my_role is distinct from 'learner' then
     raise exception 'Only learners can join a class.';
   end if;
+  -- Throttle code guessing: at most 10 attempts per minute per account.
+  delete from public.join_attempts where user_id = me and attempted_at < now() - interval '1 minute';
+  if (select count(*) from public.join_attempts where user_id = me) >= 10 then
+    raise exception 'Too many join attempts. Wait a minute and try again.';
+  end if;
+  insert into public.join_attempts (user_id) values (me);
   select * into target from public.classes where join_code = upper(trim(code));
   if not found then
     raise exception 'No class matches that code.';
@@ -132,14 +160,35 @@ begin
 end;
 $$;
 
+-- Leaving a class also clears that learner's progress and quiz attempts, so instructor counts stay true.
+create or replace function public.leave_class(p_class uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'You need to be signed in.';
+  end if;
+  delete from public.enrollments where class_id = p_class and learner_id = me;
+  delete from public.material_progress where class_id = p_class and learner_id = me;
+  delete from public.quiz_attempts where class_id = p_class and learner_id = me;
+end;
+$$;
+
 revoke all on function public.is_class_member(uuid) from public, anon;
 revoke all on function public.is_class_instructor(uuid) from public, anon;
 revoke all on function public.shares_class_with(uuid) from public, anon;
 revoke all on function public.join_class(text) from public, anon;
+revoke all on function public.leave_class(uuid) from public, anon;
 grant execute on function public.is_class_member(uuid) to authenticated;
 grant execute on function public.is_class_instructor(uuid) to authenticated;
 grant execute on function public.shares_class_with(uuid) to authenticated;
 grant execute on function public.join_class(text) to authenticated;
+grant execute on function public.leave_class(uuid) to authenticated;
 
 -- ------------------------------------------- row level security + grants
 alter table public.profiles enable row level security;

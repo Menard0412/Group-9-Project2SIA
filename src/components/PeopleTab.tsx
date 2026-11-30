@@ -25,7 +25,6 @@ export function PeopleTab({ room, members, isInstructor, refreshToken }: PeopleT
 
   const load = useCallback(async () => {
     if (!isInstructor) return;
-    setError(null);
     try {
       const [materials, rows, allAttempts] = await Promise.all([
         listMaterials(room.id),
@@ -35,6 +34,7 @@ export function PeopleTab({ room, members, isInstructor, refreshToken }: PeopleT
       setMaterialCount(materials.length);
       setProgress(rows);
       setAttempts(allAttempts);
+      setError(null);
     } catch (e) {
       setError(errorMessage(e, 'Could not load learner progress.'));
     } finally {
@@ -43,6 +43,8 @@ export function PeopleTab({ room, members, isInstructor, refreshToken }: PeopleT
   }, [room.id, isInstructor]);
 
   useEffect(() => {
+    // Every setState in load() runs after an await, so this is not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, refreshToken]);
 

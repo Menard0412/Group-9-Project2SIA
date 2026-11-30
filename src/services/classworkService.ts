@@ -1,5 +1,7 @@
+import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../lib/supabase';
+import { embedded, fail, num, rowOf, rowsOf, str, type Row } from '../lib/rows';
 import type { StoredFile } from '../types/file';
 import type { QuizQuestion } from '../types/lms';
 import type {
@@ -12,36 +14,8 @@ import type {
 import { createId } from '../utils/id';
 
 const BUCKET = 'class-materials';
-
-function base64ToBytes(base64: string): Uint8Array {
-  const decode = (globalThis as unknown as { atob: (data: string) => string }).atob;
-  const binary = decode(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-type Row = Record<string, unknown>;
-
-const str = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
-const num = (value: unknown): number => (typeof value === 'number' ? value : Number(value) || 0);
-
-function rowOf(value: unknown): Row | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : null;
-}
-
-function rowsOf(value: unknown): Row[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((r): r is Row => typeof r === 'object' && r !== null);
-}
-
-function embedded(value: unknown): Row | null {
-  return rowOf(Array.isArray(value) ? value[0] : value);
-}
-
-function fail(error: { message: string } | null): void {
-  if (error) throw new Error(error.message);
-}
+/** Matches the file_size_limit on the storage bucket. */
+const MAX_BYTES = 20 * 1024 * 1024;
 
 // ------------------------------------------------------------- materials
 function mapMaterial(row: Row): ClassMaterial {
@@ -69,10 +43,10 @@ export async function listMaterials(classId: string): Promise<ClassMaterial[]> {
 
 /** Uploads a file from the local library to the class's cloud storage. */
 export async function uploadMaterial(classId: string, uploaderId: string, file: StoredFile): Promise<void> {
-  const info = await FileSystem.getInfoAsync(file.localUri);
-  if (!info.exists) throw new Error('This file is missing from your device.');
-  const base64 = await FileSystem.readAsStringAsync(file.localUri, { encoding: FileSystem.EncodingType.Base64 });
-  const bytes = base64ToBytes(base64);
+  const source = new File(file.localUri);
+  if (!source.exists) throw new Error('This file is missing from your device.');
+  if (source.size > MAX_BYTES) throw new Error('This file is larger than the 20 MB class limit.');
+  const bytes = await source.arrayBuffer();
   const path = `${classId}/${createId()}.${file.extension}`;
 
   const { error: uploadError } = await supabase.storage
@@ -96,10 +70,10 @@ export async function uploadMaterial(classId: string, uploaderId: string, file: 
 }
 
 export async function deleteMaterial(material: ClassMaterial): Promise<void> {
-  const { error: removeError } = await supabase.storage.from(BUCKET).remove([material.storagePath]);
-  if (removeError) throw new Error(removeError.message);
   const { error } = await supabase.from('class_materials').delete().eq('id', material.id);
   fail(error);
+  // Best effort: the row is gone, so a leftover object only wastes space.
+  await supabase.storage.from(BUCKET).remove([material.storagePath]);
 }
 
 export interface DownloadedMaterial {
@@ -257,12 +231,16 @@ export async function listAttempts(classId: string): Promise<ClassAttempt[]> {
   }));
 }
 
-/** Removes every uploaded file of a class from storage (call before deleting the class). */
-export async function removeAllMaterialFiles(classId: string): Promise<void> {
+/** Storage paths of every uploaded file of a class (capture before deleting the class row). */
+export async function materialPaths(classId: string): Promise<string[]> {
   const materials = await listMaterials(classId);
-  if (materials.length === 0) return;
-  const { error } = await supabase.storage.from(BUCKET).remove(materials.map((m) => m.storagePath));
-  if (error) throw new Error(error.message);
+  return materials.map((m) => m.storagePath);
+}
+
+/** Best effort: the database rows are already gone, so a leftover object only wastes space. */
+export async function removeMaterialFiles(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await supabase.storage.from(BUCKET).remove(paths);
 }
 
 /** Instructor only: loads a published quiz together with its correct answers so it can be edited. */

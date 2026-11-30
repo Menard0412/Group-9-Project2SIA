@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { ActionButton } from '../components/ActionButton';
 import { EmptyState } from '../components/EmptyState';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -84,74 +84,77 @@ export default function AdminScreen() {
     ]);
 
   return (
-    <ScrollView
+    <FlatList
       style={styles.screen}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
-    >
-      <SegmentedControl
-        options={[
-          { value: 'pending', label: `Pending (${pending.length})` },
-          { value: 'people', label: `Everyone (${people.length})` },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {loading ? <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} /> : null}
-
-      {!loading && tab === 'pending' ? (
-        pending.length === 0 ? (
+      data={loading ? [] : tab === 'pending' ? pending : people}
+      keyExtractor={(person) => person.id}
+      refreshing={refreshing}
+      onRefresh={() => load(true)}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <SegmentedControl
+            options={[
+              { value: 'pending', label: `Pending (${pending.length})` },
+              { value: 'people', label: `Everyone (${people.length})` },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {loading ? <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} /> : null}
+        </View>
+      }
+      ListEmptyComponent={
+        !loading && tab === 'pending' ? (
           <EmptyState
             icon="checkmark-done-outline"
             title="No pending requests"
             message="New instructor sign-ups will appear here for your approval."
           />
+        ) : undefined
+      }
+      renderItem={({ item: person }) =>
+        tab === 'pending' ? (
+          <View style={styles.card}>
+            <Text style={styles.name}>{person.displayName}</Text>
+            <Text style={styles.muted}>Requested {formatDateTime(person.createdAt)}</Text>
+            <View style={styles.actions}>
+              <ActionButton
+                label="Approve"
+                icon="checkmark-outline"
+                flex
+                loading={busyId === person.id}
+                disabled={busyId !== null}
+                onPress={() => void review(person, true)}
+              />
+              <ActionButton
+                label="Decline"
+                icon="close-outline"
+                variant="danger"
+                flex
+                disabled={busyId !== null}
+                onPress={() => confirmReject(person)}
+              />
+            </View>
+          </View>
         ) : (
-          pending.map((person) => (
-            <View key={person.id} style={styles.card}>
-              <Text style={styles.name}>{person.displayName}</Text>
-              <Text style={styles.muted}>Requested {formatDateTime(person.createdAt)}</Text>
-              <View style={styles.actions}>
-                <ActionButton
-                  label="Approve"
-                  icon="checkmark-outline"
-                  flex
-                  loading={busyId === person.id}
-                  disabled={busyId !== null}
-                  onPress={() => void review(person, true)}
-                />
-                <ActionButton
-                  label="Decline"
-                  icon="close-outline"
-                  variant="danger"
-                  flex
-                  disabled={busyId !== null}
-                  onPress={() => confirmReject(person)}
-                />
-              </View>
-            </View>
-          ))
+          <View style={styles.card}>
+            <Text style={styles.name}>{person.displayName}</Text>
+            <Text style={styles.muted}>
+              {describe(person)} · joined {formatDateTime(person.createdAt).split(',')[0]}
+            </Text>
+          </View>
         )
-      ) : null}
-
-      {!loading && tab === 'people'
-        ? people.map((person) => (
-            <View key={person.id} style={styles.card}>
-              <Text style={styles.name}>{person.displayName}</Text>
-              <Text style={styles.muted}>
-                {describe(person)} · joined {formatDateTime(person.createdAt).split(',')[0]}
-              </Text>
-            </View>
-          ))
-        : null}
-    </ScrollView>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.xl },
+  header: { gap: spacing.sm },
   spinner: { marginTop: spacing.lg },
   error: { fontSize: 13, color: colors.danger },
   card: {

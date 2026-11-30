@@ -25,7 +25,7 @@ import {
   listPosts,
   postAnnouncement,
 } from '../../services/cloudService';
-import { removeAllMaterialFiles } from '../../services/classworkService';
+import { materialPaths, removeMaterialFiles } from '../../services/classworkService';
 import type { Announcement, ClassRoom, Member, Post } from '../../types/cloud';
 import { errorMessage } from '../../utils/format';
 import { formatDateTime } from '../../utils/time';
@@ -188,7 +188,7 @@ export default function ClassScreen() {
         style: 'destructive',
         onPress: () =>
           void run(async () => {
-            await leaveClass(room.id, profile.id);
+            await leaveClass(room.id);
             router.back();
           }, 'Could not leave class'),
       },
@@ -202,8 +202,9 @@ export default function ClassScreen() {
         style: 'destructive',
         onPress: () =>
           void run(async () => {
-            await removeAllMaterialFiles(room.id);
+            const paths = await materialPaths(room.id);
             await deleteClass(room.id);
+            await removeMaterialFiles(paths).catch(() => undefined);
             router.back();
           }, 'Could not delete class'),
       },

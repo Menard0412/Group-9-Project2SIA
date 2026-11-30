@@ -28,7 +28,7 @@ reopening the app. Invalid file types are rejected, duplicate file names are mad
 | Area | Features |
 |---|---|
 | **Accounts & roles** | Sign up / sign in with email and password as **Learner** or **Instructor**; an **Administrator** role exists. New instructors must be approved by an admin before they can create classes. |
-| **Classes** | Instructors create classes with a 6-character join code; learners join with the code. |
+| **Classes** | Instructors create classes with a 10-character join code; learners join with the code (10 attempts per minute). |
 | **Announcements** | Instructors post updates; members read them. |
 | **Discussion** | Everyone in a class can post; authors (and the instructor) can delete. |
 | **Materials** | Instructors upload files from their library to private cloud storage; learners download/open them and tick them off. |
@@ -44,7 +44,7 @@ reopening the app. Invalid file types are rejected, duplicate file names are mad
 ## 2. Tech stack
 
 - Expo SDK **58**, React Native 0.88, React 19, Expo Router (typed routes), TypeScript (strict)
-- `expo-document-picker`, `expo-file-system` (legacy API for storage, new API only for the optional in-app preview), `expo-sharing`
+- `expo-document-picker`, `expo-file-system` (legacy API for storage, new API for reading file bytes), `expo-sharing`
 - `@react-native-async-storage/async-storage` – metadata (file records, courses, quizzes, progress) and the login session
 - `@supabase/supabase-js` – authentication, Postgres database, file storage and realtime
 - `@expo/vector-icons` – icons
@@ -102,9 +102,8 @@ supabase/
 1. Create the project (once) and install packages:
    ```powershell
    cd D:\Project2
-   npx create-expo-app@latest lms-mobile
+   npx create-expo-app@latest lms-mobile (done)
    cd lms-mobile
-   npm run reset-project          # choose to delete the example files
    npx expo install expo-document-picker expo-file-system expo-sharing @react-native-async-storage/async-storage @expo/vector-icons @supabase/supabase-js
    ```
 2. Delete the generated `src` folder and `example` folder, then extract the zip into the project root:
@@ -241,7 +240,7 @@ The app was built in stages; each stage was delivered as a zip that overwrites f
 
 - **No push notifications.** They need a development build and Firebase credentials (Expo Go on Android no longer supports remote push). Unread badges and live updates cover the in-app case.
 - The Admin panel shows names, not email addresses, and admins cannot suspend or delete other accounts.
-- Class quizzes are multiple-choice only; learners can retake them any number of times.
+- Class quizzes are multiple-choice only; learners can retake them, but only the first attempt counts towards their score.
 - Anyone can choose "Instructor" at sign-up; admin approval is the safeguard.
 - Local courses and cloud classes are separate: a personal course cannot be shared as a class.
 - Upload size is limited to 20 MB per class file (bucket limit); large files are read into memory.

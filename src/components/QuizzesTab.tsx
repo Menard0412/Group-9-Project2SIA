@@ -25,11 +25,11 @@ export function QuizzesTab({ room, isInstructor, refreshToken }: QuizzesTabProps
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setError(null);
     try {
       const [q, a] = await Promise.all([listClassQuizzes(room.id), listAttempts(room.id)]);
       setQuizzes(q);
       setAttempts(a);
+      setError(null);
     } catch (e) {
       setError(errorMessage(e, 'Could not load quizzes.'));
     } finally {
@@ -38,6 +38,8 @@ export function QuizzesTab({ room, isInstructor, refreshToken }: QuizzesTabProps
   }, [room.id]);
 
   useEffect(() => {
+    // Every setState in load() runs after an await, so this is not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, refreshToken]);
 

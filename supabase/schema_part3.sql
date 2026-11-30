@@ -116,6 +116,8 @@ declare
   keys jsonb;
   n int;
   points int := 0;
+  first_score int;
+  first_total int;
   i int;
 begin
   select * into quiz from public.class_quizzes where id = p_quiz;
@@ -129,6 +131,15 @@ begin
   n := jsonb_array_length(keys);
   if jsonb_typeof(p_answers) is distinct from 'array' or jsonb_array_length(p_answers) <> n then
     raise exception 'Answer every question before submitting.';
+  end if;
+  -- Only the first attempt is graded: a disclosed answer key cannot raise the recorded score.
+  select score, total into first_score, first_total
+  from public.quiz_attempts
+  where quiz_id = p_quiz and learner_id = me
+  order by taken_at
+  limit 1;
+  if found then
+    return jsonb_build_object('score', first_score, 'total', first_total, 'correct', keys);
   end if;
   for i in 0 .. n - 1 loop
     if (p_answers ->> i) = (keys ->> i) then

@@ -70,7 +70,9 @@ export async function pickAndStoreFile(
   try {
     result = await DocumentPicker.getDocumentAsync({
       type: '*/*',
-      copyToCacheDirectory: true,
+      // In Expo Go on Android the picker's cache copy lands outside the app's sandbox and
+      // can't be read back, so copy from the content:// URI instead.
+      copyToCacheDirectory: Platform.OS !== 'android',
       multiple: false,
     });
   } catch (error) {

@@ -20,6 +20,12 @@ begin
   end if;
   -- Deleting the login cascades to the profile and everything owned by it
   -- (classes you teach, your enrollments, posts, quiz attempts and progress).
+  -- Storage objects have no foreign key to the class, so remove an instructor's files first.
+  delete from storage.objects o
+  using public.classes c
+  where c.instructor_id = me
+    and o.bucket_id = 'class-materials'
+    and (storage.foldername(o.name))[1] = c.id::text;
   delete from auth.users where id = me;
 end;
 $$;

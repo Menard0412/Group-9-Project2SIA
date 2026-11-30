@@ -26,6 +26,8 @@ interface AuthContextValue {
   loading: boolean;
   session: Session | null;
   profile: Profile | null;
+  /** Fetches the profile again (for example after an administrator approves the account). */
+  refreshProfile: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   /** Resolves with needsConfirmation=true when the project requires email confirmation. */
   signUp: (input: SignUpInput) => Promise<{ needsConfirmation: boolean }>;
@@ -36,7 +38,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileState, setProfileState] = useState<{ userId: string; profile: Profile | null } | null>(null);
   const [sessionChecked, setSessionChecked] = useState(!isSupabaseConfigured);
   const [profileLoading, setProfileLoading] = useState(false);
 
@@ -72,27 +74,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const userId = session?.user.id;
+  // Only trust a profile fetched for the account that is signed in right now.
+  const profile = profileState && profileState.userId === userId ? profileState.profile : null;
+
+  const refreshProfile = useCallback(async () => {
+    if (!userId) return;
+    setProfileLoading(true);
+    try {
+      const loaded = await fetchProfile(userId);
+      setProfileState({ userId, profile: loaded });
+    } catch (error) {
+      console.warn('Could not load profile', error);
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
-    if (!userId) {
-      setProfile(null);
-      setProfileLoading(false);
-      return undefined;
-    }
-    let active = true;
-    setProfileLoading(true);
-    fetchProfile(userId)
-      .then((loaded) => {
-        if (active) setProfile(loaded);
-      })
-      .catch((error) => console.warn('Could not load profile', error))
-      .finally(() => {
-        if (active) setProfileLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
+    // Every setState in refreshProfile() runs after an await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshProfile();
+  }, [refreshProfile]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -120,11 +122,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading: !sessionChecked || profileLoading,
       session,
       profile,
+      refreshProfile,
       signIn,
       signUp,
       signOut,
     }),
-    [sessionChecked, profileLoading, session, profile, signIn, signUp, signOut],
+    [sessionChecked, profileLoading, session, profile, refreshProfile, signIn, signUp, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

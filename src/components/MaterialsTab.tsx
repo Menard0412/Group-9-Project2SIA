@@ -41,7 +41,6 @@ export function MaterialsTab({ room, userId, isInstructor, learnerCount, refresh
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setError(null);
     try {
       setMaterials(await listMaterials(room.id));
       if (isInstructor) {
@@ -53,6 +52,7 @@ export function MaterialsTab({ room, userId, isInstructor, learnerCount, refresh
       } else {
         setCompleted(new Set(await listMyCompleted(room.id, userId)));
       }
+      setError(null);
     } catch (e) {
       setError(errorMessage(e, 'Could not load materials.'));
     } finally {
@@ -61,6 +61,8 @@ export function MaterialsTab({ room, userId, isInstructor, learnerCount, refresh
   }, [room.id, userId, isInstructor]);
 
   useEffect(() => {
+    // Every setState in load() runs after an await, so this is not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, refreshToken]);
 
@@ -211,13 +213,15 @@ export function MaterialsTab({ room, userId, isInstructor, learnerCount, refresh
         })
       )}
 
-      <MaterialPickerModal
-        visible={pickerOpen}
-        files={files}
-        selectedIds={NO_SELECTION}
-        onClose={() => setPickerOpen(false)}
-        onSave={upload}
-      />
+      {pickerOpen ? (
+        <MaterialPickerModal
+          visible
+          files={files}
+          selectedIds={NO_SELECTION}
+          onClose={() => setPickerOpen(false)}
+          onSave={upload}
+        />
+      ) : null}
     </View>
   );
 }

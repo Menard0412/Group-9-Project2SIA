@@ -47,7 +47,7 @@ export default function SettingsScreen() {
     setDeleting(true);
     setAccountError(null);
     try {
-      await deleteMyAccount(session.user.id);
+      await deleteMyAccount();
     } catch (e) {
       setAccountError(errorMessage(e, 'Could not delete the account. Please try again.'));
     } finally {

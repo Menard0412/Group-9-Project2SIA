@@ -14,7 +14,7 @@ import type { ClassRoom } from '../../types/cloud';
 import { errorMessage } from '../../utils/format';
 
 export default function ClassesScreen() {
-  const { configured, loading: authLoading, session, profile, signOut } = useAuth();
+  const { configured, loading: authLoading, session, profile, refreshProfile } = useAuth();
   const userId = session?.user.id;
   const { counts, refresh: refreshUnread } = useUnread();
   const [classes, setClasses] = useState<ClassRoom[]>([]);
@@ -26,16 +26,17 @@ export default function ClassesScreen() {
   const load = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
-    setError(null);
     try {
+      await refreshProfile();
       setClasses(await listClasses());
       void refreshUnread();
+      setError(null);
     } catch (e) {
       setError(errorMessage(e, 'Could not load your classes.'));
     } finally {
       setLoading(false);
     }
-  }, [userId, refreshUnread]);
+  }, [userId, refreshProfile, refreshUnread]);
 
   useFocusEffect(
     useCallback(() => {
@@ -45,7 +46,7 @@ export default function ClassesScreen() {
 
   const join = async () => {
     if (!code.trim()) {
-      Alert.alert('Enter a code', 'Ask your instructor for the 6-character class code.');
+      Alert.alert('Enter a code', 'Ask your instructor for the 10-character class code.');
       return;
     }
     setJoining(true);
@@ -94,9 +95,9 @@ export default function ClassesScreen() {
         <EmptyState
           icon="alert-circle-outline"
           title="Profile not found"
-          message="You are signed in, but your profile could not be loaded. Check that the database scripts were run, then sign in again."
-          actionLabel="Sign out"
-          onAction={() => signOut().catch((e) => Alert.alert('Could not sign out', errorMessage(e, 'Try again.')))}
+          message="You are signed in, but your profile could not be loaded. Check that the database scripts were run, then try again."
+          actionLabel="Try again"
+          onAction={() => void load()}
         />
       );
     }
@@ -148,7 +149,7 @@ export default function ClassesScreen() {
                   label="Join a class"
                   value={code}
                   onChangeText={setCode}
-                  placeholder="6-character class code"
+                  placeholder="10-character class code"
                   autoCapitalize="characters"
                 />
                 <ActionButton label="Join class" icon="enter-outline" onPress={join} loading={joining} />

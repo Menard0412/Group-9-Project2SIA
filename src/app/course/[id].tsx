@@ -209,7 +209,7 @@ export default function CourseScreen() {
                       router.push({ pathname: '/quiz-form', params: { courseId: course.id, quizId: quiz.id } })
                     }
                   />
-                  <ActionButton label="" icon="trash-outline" variant="danger" onPress={() => confirmDeleteQuiz(quiz)} />
+                  <ActionButton label="Delete" icon="trash-outline" variant="danger" onPress={() => confirmDeleteQuiz(quiz)} />
                 </View>
               </View>
             );
@@ -227,16 +227,18 @@ export default function CourseScreen() {
         <ActionButton label="Delete course" icon="trash-outline" variant="danger" onPress={confirmDeleteCourse} />
       </View>
 
-      <MaterialPickerModal
-        visible={pickerOpen}
-        files={files}
-        selectedIds={course.materialIds}
-        onClose={() => setPickerOpen(false)}
-        onSave={(ids) => {
-          setPickerOpen(false);
-          guard(() => setMaterials(course.id, ids), 'Could not update materials');
-        }}
-      />
+      {pickerOpen ? (
+        <MaterialPickerModal
+          visible
+          files={files}
+          selectedIds={course.materialIds}
+          onClose={() => setPickerOpen(false)}
+          onSave={(ids) => {
+            setPickerOpen(false);
+            guard(() => setMaterials(course.id, ids), 'Could not update materials');
+          }}
+        />
+      ) : null}
     </ScrollView>
   );
 }

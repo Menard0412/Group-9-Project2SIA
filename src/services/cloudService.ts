@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { removeAllMaterialFiles } from './classworkService';
+import { embedded, fail, rowOf, rowsOf, str, type Row } from '../lib/rows';
 import type {
   AdminProfile,
   Announcement,
@@ -11,32 +11,11 @@ import type {
   UserRole,
 } from '../types/cloud';
 
-type Row = Record<string, unknown>;
-
-const str = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
 const asRole = (value: unknown): UserRole =>
   value === 'admin' || value === 'instructor' ? value : 'learner';
 
 const asStatus = (value: unknown): InstructorStatus =>
   value === 'pending' || value === 'approved' || value === 'rejected' ? value : 'none';
-
-function rowOf(value: unknown): Row | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Row) : null;
-}
-
-function rowsOf(value: unknown): Row[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((r): r is Row => typeof r === 'object' && r !== null);
-}
-
-/** Embedded relations can come back as an object or a one-item array. */
-function embedded(value: unknown): Row | null {
-  return rowOf(Array.isArray(value) ? value[0] : value);
-}
-
-function fail(error: { message: string } | null): void {
-  if (error) throw new Error(error.message);
-}
 
 const CLASS_COLUMNS =
   'id, instructor_id, title, description, join_code, created_at, instructor:profiles!instructor_id(display_name)';
@@ -112,8 +91,8 @@ export async function deleteClass(id: string): Promise<void> {
   fail(error);
 }
 
-export async function leaveClass(classId: string, learnerId: string): Promise<void> {
-  const { error } = await supabase.from('enrollments').delete().eq('class_id', classId).eq('learner_id', learnerId);
+export async function leaveClass(classId: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_class', { p_class: classId });
   fail(error);
 }
 
@@ -218,14 +197,10 @@ export async function reviewInstructor(userId: string, approve: boolean): Promis
 }
 
 /**
- * Permanently deletes the signed-in account. Instructors' uploaded class files are removed from
- * storage first, because deleting the account only removes database rows.
+ * Permanently deletes the signed-in account. The database function also removes the files of the
+ * classes the instructor runs, so nothing is deleted until it succeeds.
  */
-export async function deleteMyAccount(userId: string): Promise<void> {
-  const classes = await listClasses();
-  for (const room of classes.filter((c) => c.instructorId === userId)) {
-    await removeAllMaterialFiles(room.id);
-  }
+export async function deleteMyAccount(): Promise<void> {
   const { error } = await supabase.rpc('delete_my_account');
   fail(error);
   // The login no longer exists, so just clear it from this device.

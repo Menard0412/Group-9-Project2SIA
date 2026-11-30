@@ -5,23 +5,17 @@ import { colors, shadows, radius, spacing } from '../constants/colors';
 import type { QuizQuestion } from '../types/lms';
 import { errorMessage } from '../utils/format';
 import { createId } from '../utils/id';
+import { cleanQuizQuestions, type QuizDraftQuestion } from '../utils/quiz';
 import { ActionButton } from './ActionButton';
 import { TextField } from './TextField';
 
 const OPTION_COUNT = 4;
 
-interface DraftQuestion {
-  key: string;
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-}
-
-function blankQuestion(): DraftQuestion {
+function blankQuestion(): QuizDraftQuestion {
   return { key: createId(), prompt: '', options: Array.from({ length: OPTION_COUNT }, () => ''), correctIndex: 0 };
 }
 
-function toDraft(question: QuizQuestion): DraftQuestion {
+function toDraft(question: QuizQuestion): QuizDraftQuestion {
   const options = [...question.options];
   while (options.length < OPTION_COUNT) options.push('');
   return { key: question.id, prompt: question.prompt, options, correctIndex: question.correctIndex };
@@ -40,12 +34,12 @@ interface QuizBuilderProps {
 /** Shared quiz editor used for personal quizzes and for class quizzes. */
 export function QuizBuilder({ initialTitle = '', initialQuestions, submitLabel, notice, onSubmit }: QuizBuilderProps) {
   const [title, setTitle] = useState(initialTitle);
-  const [questions, setQuestions] = useState<DraftQuestion[]>(
+  const [questions, setQuestions] = useState<QuizDraftQuestion[]>(
     initialQuestions && initialQuestions.length > 0 ? initialQuestions.map(toDraft) : [blankQuestion()],
   );
   const [saving, setSaving] = useState(false);
 
-  const updateQuestion = (key: string, patch: Partial<DraftQuestion>) =>
+  const updateQuestion = (key: string, patch: Partial<QuizDraftQuestion>) =>
     setQuestions((current) => current.map((q) => (q.key === key ? { ...q, ...patch } : q)));
 
   const updateOption = (key: string, index: number, text: string) =>
@@ -61,28 +55,12 @@ export function QuizBuilder({ initialTitle = '', initialQuestions, submitLabel, 
       Alert.alert('Title required', 'Please give the quiz a title.');
       return;
     }
-    const cleaned: QuizQuestion[] = [];
-    for (let i = 0; i < questions.length; i += 1) {
-      const q = questions[i];
-      const label = `Question ${i + 1}`;
-      const prompt = q.prompt.trim();
-      if (!prompt) {
-        Alert.alert('Incomplete question', `${label} needs question text.`);
-        return;
-      }
-      const kept = q.options
-        .map((text, originalIndex) => ({ text: text.trim(), originalIndex }))
-        .filter((o) => o.text.length > 0);
-      if (kept.length < 2) {
-        Alert.alert('Incomplete question', `${label} needs at least two answer options.`);
-        return;
-      }
-      const correctIndex = kept.findIndex((o) => o.originalIndex === q.correctIndex);
-      if (correctIndex === -1) {
-        Alert.alert('Incomplete question', `${label}: mark one of the filled-in answers as correct.`);
-        return;
-      }
-      cleaned.push({ id: q.key, prompt, options: kept.map((o) => o.text), correctIndex });
+    let cleaned: QuizQuestion[];
+    try {
+      cleaned = cleanQuizQuestions(questions);
+    } catch (error) {
+      Alert.alert('Incomplete question', errorMessage(error, 'Check every question.'));
+      return;
     }
 
     setSaving(true);

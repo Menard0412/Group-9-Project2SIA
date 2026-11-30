@@ -23,25 +23,27 @@ interface UnreadValue {
 const UnreadContext = createContext<UnreadValue | null>(null);
 
 const WATCHED_TABLES = ['announcements', 'posts', 'class_materials', 'class_quizzes'];
+const NO_COUNTS: Record<string, number> = {};
 
 export function UnreadProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [rawCounts, setRawCounts] = useState<Record<string, number>>({});
+  // Derived, so signing out clears the badges without writing state in an effect.
+  const counts = userId ? rawCounts : NO_COUNTS;
 
   const refresh = useCallback(async () => {
-    if (!userId) {
-      setCounts({});
-      return;
-    }
+    if (!userId) return;
     try {
-      setCounts(await fetchUnreadCounts());
+      setRawCounts(await fetchUnreadCounts());
     } catch (error) {
       console.warn('Could not load unread counts', error);
     }
   }, [userId]);
 
   useEffect(() => {
+    // Every setState in refresh() runs after an await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
   }, [refresh]);
 
@@ -75,7 +77,7 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
 
   const markSeen = useCallback(
     async (classId: string) => {
-      setCounts((current) => (current[classId] ? { ...current, [classId]: 0 } : current));
+      setRawCounts((current) => (current[classId] ? { ...current, [classId]: 0 } : current));
       try {
         await markClassSeen(classId);
       } catch (error) {
